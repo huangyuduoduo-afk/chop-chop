@@ -172,3 +172,12 @@
 .day-excerpt { max-height: 7em; overflow: hidden; }
 .rec-compact { padding-bottom: 10px; }
 .day-empty { display: grid; justify-items: center; gap: 8px; padding: 14px 0; }
+
+/* # 标签联想 (under the textarea, in flow so it never covers the save button on a phone) */
+.tag-suggest { display: grid; gap: 2px; max-height: 44vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); box-shadow: var(--shadow-pop); }
+.tag-suggest button { text-align: left; min-height: 38px; padding: 8px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--sky-deep); font: inherit; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
+.tag-suggest button:hover, .tag-suggest button:focus-visible { background: var(--sky-mist); }
+.tag-suggest .ts-new { color: var(--ink-soft); }
+.tag-suggest .ts-lib { border-top: 1px solid var(--line); border-radius: 0 0 9px 9px; color: var(--ink-faint); }
