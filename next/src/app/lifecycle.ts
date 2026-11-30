@@ -11,6 +11,8 @@ let lastUpdateCheck = 0;
 export function startLifecycle(opts: { hasUnsavedDraft: () => boolean }) {
   const { store } = getApp();
   void syncNow({ full: true });
+  // legacy also checked at boot: a cold start can open a cached index.html (Pages caches HTML ~10 min)
+  if (store.token) setTimeout(() => void checkUpdate(opts.hasUnsavedDraft), 3000);
 
   document.addEventListener('visibilitychange', () => {
     if (!store.token) return;
@@ -43,6 +45,14 @@ async function checkUpdate(hasUnsavedDraft: () => boolean) {
     if (sessionStorage.getItem('qyx_reload_for') === m[1]) return;
     sessionStorage.setItem('qyx_reload_for', m[1]);
     await syncNow();
-    location.reload();
+    // A plain reload can be served the cached old index.html (GitHub Pages: max-age=600), and the
+    // guard above then stops further tries, so the phone stays on the old version. Like legacy,
+    // load a URL nobody has cached yet.
+    location.replace(updateUrl(location.pathname, m[1], location.hash));
   } catch { /* offline: try again next time */ }
+}
+
+/** `/chop-chop/?v=6.1.2#record` — a fresh URL per version, so no cache can answer it. */
+export function updateUrl(pathname: string, version: string, hash = ''): string {
+  return pathname + '?v=' + encodeURIComponent(version) + hash;
 }
