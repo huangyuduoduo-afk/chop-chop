@@ -13,6 +13,7 @@ import { navigate } from '../../app/router';
 import { commit, getApp, snapshot } from '../../app/state';
 import { editRecord, editableText, MOODS, submitRecord } from '../../domain/records';
 import { IDEA_ICONS, ideaTitle, liveIdeas, ownerOf } from '../../domain/ideas';
+import { allTagPaths } from '../../domain/tags';
 import { displayReferences, excerptText, fmtDT, refCandidates, refToken, resolveToken, type RefMap } from '../../domain/refs';
 import { preparePhoto } from '../../core/photos';
 import type { PhotoRef } from '../../core/types';
@@ -21,6 +22,7 @@ import { Button, Sheet, toast } from '../../ui/kit';
 import { Icon } from '../../ui/icons';
 import { IdeaIcon } from '../ideas/IdeaIcon';
 import { useVoice } from './voice';
+import { applyTagChoice, tagChoices, tagQueryAt, type TagQuery } from './tagSuggest';
 import { PhotoStrip } from './photos/PhotoStrip';
 import { PhotoIcon } from './photos/Thumb';
 import { MAX_PHOTOS, addRef, commitThenDrain, isImageFile, moveRef, newPhotoId, pickNotice, readDraftPhotos, removeRef, stagePicked } from './photos/photoLogic';
@@ -69,6 +71,7 @@ export function Composer(props: ComposerProps) {
   const inflight = useRef(0);
   const trace = useRef({ entered: 0, active: 0, focusedAt: 0, typed: false });
   const composing = useRef(false);
+  const [tagQ, setTagQ] = useState<TagQuery | null>(null);
   const el = () => d.ref.current as HTMLTextAreaElement | null;
   const log = snapshot.value.qyx_log || [];
   const ideas = liveIdeas(snapshot.value);
@@ -171,9 +174,30 @@ export function Composer(props: ComposerProps) {
     const v = (e.currentTarget as HTMLTextAreaElement).value;
     trace.current.typed = true;
     d.update({ text: v, refs: Object.fromEntries(getRefs()) });
+    syncTagQuery();
   };
 
+  /* ---- # 标签联想 (legacy updateTagSuggest): re-read on input, caret moves and the # tool ---- */
+  const syncTagQuery = () => {
+    const t = el();
+    const q = t && !t.readOnly && t.selectionStart === t.selectionEnd ? tagQueryAt(t.value, t.selectionStart) : null;
+    setTagQ((old) => (old?.query === q?.query && old?.from === q?.from ? old : q));
+  };
+  const tagList = tagQ ? tagChoices(allTagPaths(snapshot.value).map((x) => x.path), tagQ.query) : [];
+  const pickTag = (path: string) => {
+    const t = el();
+    if (!t || !tagQ) return;
+    const out = applyTagChoice(t.value, t.selectionStart, tagQ.from, path);
+    setText(out.text);
+    t.focus();
+    t.setSelectionRange(out.caret, out.caret);
+    setTagQ(null);
+  };
+  // the draft (edit drafts too) is already saved by useDraft, so leaving the page loses nothing
+  const openTagLibrary = () => { setTagQ(null); navigate('settings', 'tags'); };
+
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && tagQ) { e.preventDefault(); setTagQ(null); return; }
     if (e.key !== 'Enter' || e.isComposing || composing.current || e.shiftKey) return;
     const t = e.currentTarget as HTMLTextAreaElement;
     if (t.selectionStart !== t.selectionEnd) return;
@@ -346,6 +370,8 @@ export function Composer(props: ComposerProps) {
         autocomplete="off"
         onInput={onInput}
         onKeyDown={onKeyDown}
+        onKeyUp={(e) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) syncTagQuery(); }}
+        onClick={syncTagQuery}
         onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={(e) => { composing.current = false; onInput(e); }}
         onFocus={() => {
@@ -357,8 +383,19 @@ export function Composer(props: ComposerProps) {
           const tr = trace.current;
           if (tr.focusedAt && tr.typed) tr.active += getApp().clock.now() - tr.focusedAt;
           tr.focusedAt = 0;
+          setTagQ(null);
         }}
       />
+
+      {tagQ && (
+        <div class="tag-suggest" role="listbox" aria-label="标签联想">
+          {tagList.map((c) => (
+            <button type="button" role="option" aria-selected="false" class={c.create ? 'ts-new' : ''}
+              onPointerDown={(e) => e.preventDefault()} onClick={() => pickTag(c.path)}>{c.label}</button>
+          ))}
+          <button type="button" class="ts-lib" onPointerDown={(e) => e.preventDefault()} onClick={openTagLibrary}>打开标签库 →</button>
+        </div>
+      )}
 
       {shelf.length > 0 && (
         <div class="ref-shelf">
@@ -403,7 +440,7 @@ export function Composer(props: ComposerProps) {
           ))}
           <button type="button" title="引用一条记录" aria-label="引用一条记录" onPointerDown={(e) => e.preventDefault()} onClick={() => setPickRef(true)}>@</button>
           <button type="button" title="插入标签" aria-label="插入标签" onPointerDown={(e) => e.preventDefault()}
-            onClick={() => { const t = el(); if (!t) return; t.setRangeText('#', t.selectionStart, t.selectionEnd, 'end'); t.focus(); setText(t.value); }}>#</button>
+            onClick={() => { const t = el(); if (!t) return; t.setRangeText('#', t.selectionStart, t.selectionEnd, 'end'); t.focus(); setText(t.value); syncTagQuery(); }}>#</button>
         </div>
       )}
 
